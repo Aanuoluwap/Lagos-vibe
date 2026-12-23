@@ -4,58 +4,42 @@
 import React, { useState } from "react";
 import { AlertTriangle, Car, MapPin, RefreshCcw, ThumbsDown, ThumbsUp, TrendingUp } from "lucide-react";
 
-// --- Types (Mirrored from API) ---
-interface Tweet {
-  id: string;
-  handle: string;
-  content: string;
-  timestamp: string;
-  sentiment: "angry" | "neutral" | "hopeful";
-}
+import type { TrafficApiResponse } from "@/app/api/traffic/route";
+import { LAGOS_ROUTES, type TrafficState } from "@/lib/lagos-vibe-engine";
 
-interface TrafficData {
-  route: string;
-  trafficScore: number;
-  vibe: {
-    message: string;
-    advice: string;
-    emoji: string;
-  };
-  tweets: Tweet[];
-}
-
-const LAGOS_ROUTES = [
-  "Third Mainland Bridge",
-  "Lekki-Epe Expressway",
-  "Ikorodu Road",
-  "Agege Motor Road",
-  "Eko Bridge",
-];
+const COLOURS: Record<TrafficState, { card: string; bar: string }> = {
+  clear: { card: "border-green-500 bg-green-950/30", bar: "bg-green-500" },
+  moderate: { card: "border-yellow-500 bg-yellow-950/30", bar: "bg-yellow-500" },
+  heavy: { card: "border-orange-500 bg-orange-950/30", bar: "bg-orange-500" },
+  standstill: { card: "border-red-500 bg-red-950/30", bar: "bg-red-500" },
+};
 
 export default function LagosCommuterVibeCheck() {
   const [selectedRoute, setSelectedRoute] = useState(LAGOS_ROUTES[0]);
   const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<TrafficData | null>(null);
+  const [data, setData] = useState<TrafficApiResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const checkVibe = async () => {
     setLoading(true);
+    setData(null);
+    setError(null);
     try {
       const res = await fetch("/api/traffic", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ route: selectedRoute }),
       });
-      const result = await res.json();
-      setData(result);
+      const result = await res.json().catch(() => null);
+      if (res.ok && result) setData(result);
+      else setError(result?.error ?? "The check failed. NEPA took light. Please try again.");
     } catch (error) {
       console.error("Traffic checks failed. NEPA took light.", error);
+      setError("The check failed. NEPA took light. Please try again.");
     } finally {
       setLoading(false);
     }
   };
-
-  // Initial fetch on mount or button click driven? 
-  // Let's make it user-driven for interactivity.
 
   return (
     <main className="min-h-screen bg-neutral-900 text-yellow-400 font-sans selection:bg-yellow-400 selection:text-black">
@@ -67,7 +51,10 @@ export default function LagosCommuterVibeCheck() {
               Lagos Commuter <span className="text-white">Vibe Check</span>
             </h1>
             <p className="text-sm md:text-base text-gray-400 mt-1">
-              Know before you go. Don't perish on the road.
+              Just for fun: the scores and posts are simulated, not live traffic.
+            </p>
+            <p className="text-sm md:text-base text-gray-400">
+              Know before you go. Don&apos;t perish on the road.
             </p>
           </div>
           <Car className="w-10 h-10 md:w-16 md:h-16 text-yellow-400 animate-pulse" />
@@ -113,10 +100,10 @@ export default function LagosCommuterVibeCheck() {
           <div className="grid md:grid-cols-2 gap-6 animate-in slide-in-from-bottom-4 duration-500">
 
             {/* 1. VIBE CARD */}
-            <div className={`p-6 rounded-xl border-4 ${data.trafficScore > 75 ? 'border-red-500 bg-red-950/30' : data.trafficScore > 40 ? 'border-yellow-500 bg-yellow-950/30' : 'border-green-500 bg-green-950/30'}`}>
+            <div data-testid="vibe-card" className={`p-6 rounded-xl border-4 ${COLOURS[data.state].card}`}>
               <div className="flex items-start justify-between mb-4">
                 <span className="text-xs font-mono uppercase bg-black px-2 py-1 rounded text-white border border-white/20">
-                  Vibe Score: {data.trafficScore}/100
+                  Simulated Score: {data.trafficScore}/100
                 </span>
                 <span className="text-4xl">{data.vibe.emoji}</span>
               </div>
@@ -125,20 +112,21 @@ export default function LagosCommuterVibeCheck() {
               </h2>
               <div className="h-1 w-full bg-black/50 rounded-full overflow-hidden mb-4">
                 <div
-                  className={`h-full ${data.trafficScore > 75 ? 'bg-red-500' : 'bg-green-500'}`}
+                  data-testid="score-bar"
+                  className={`h-full ${COLOURS[data.state].bar}`}
                   style={{ width: `${data.trafficScore}%` }}
                 />
               </div>
               <p className="text-lg font-medium text-white/90 italic">
-                "{data.vibe.advice}"
+                &ldquo;{data.vibe.advice}&rdquo;
               </p>
             </div>
 
-            {/* 2. LIVE FEED (TWEETS) */}
+            {/* 2. SIMULATED POSTS */}
             <div className="bg-neutral-800 p-6 rounded-xl border border-neutral-700 h-[300px] overflow-y-auto">
               <h3 className="flex items-center gap-2 text-sm font-bold uppercase text-gray-400 mb-4 sticky top-0 bg-neutral-800 pb-2 border-b border-neutral-700">
                 <AlertTriangle className="w-4 h-4 text-yellow-400" />
-                Live from the Streets
+                Simulated Posts
               </h3>
               <div className="space-y-4">
                 {data.tweets.map((tweet) => (
@@ -161,7 +149,10 @@ export default function LagosCommuterVibeCheck() {
         )}
 
         {/* --- EMPTY STATE --- */}
-        {!data && !loading && (
+        {error && (
+          <p role="alert" className="border-2 border-red-500 bg-red-950/30 text-white p-6 rounded-xl font-bold">{error}</p>
+        )}
+        {!data && !loading && !error && (
           <div className="text-center py-20 opacity-50 border-2 border-dashed border-neutral-700 rounded-xl">
             <MapPin className="w-12 h-12 mx-auto mb-4 text-neutral-600" />
             <p className="text-xl font-bold">Select a route to check the wahala level.</p>

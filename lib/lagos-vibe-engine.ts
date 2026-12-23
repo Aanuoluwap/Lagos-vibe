@@ -2,7 +2,7 @@
 
 export type TrafficState = "clear" | "moderate" | "heavy" | "standstill";
 
-interface VibeResponse {
+export interface VibeResponse {
     message: string;
     advice: string;
     emoji: string;
@@ -121,13 +121,16 @@ const lagosTrafficDictionary: Record<string, Record<TrafficState, VibeResponse>>
     },
 };
 
-export const getLagosVibe = (route: string, severity: number): VibeResponse => {
-    // Normalize severity (0-100) to states
-    let state: TrafficState = "clear";
-    if (severity > 25) state = "moderate";
-    if (severity > 60) state = "heavy";
-    if (severity > 85) state = "standstill";
+export const LAGOS_ROUTES = Object.keys(lagosTrafficDictionary);
 
-    const routeData = lagosTrafficDictionary[route] || lagosTrafficDictionary["Third Mainland Bridge"];
-    return routeData[state];
+// Turns a score from 0 (good) to 100 (bad) into a state. The words, the posts and the colours all follow the state.
+export const trafficState = (severity: number): TrafficState => {
+    if (severity > 85) return "standstill";
+    if (severity > 60) return "heavy";
+    if (severity > 25) return "moderate";
+    return "clear";
 };
+
+// Undefined for a road that is not on the list.
+export const getLagosVibe = (route: string, state: TrafficState): VibeResponse | undefined =>
+    Object.hasOwn(lagosTrafficDictionary, route) ? lagosTrafficDictionary[route][state] : undefined;
